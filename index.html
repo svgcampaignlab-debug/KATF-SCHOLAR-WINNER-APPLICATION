@@ -103,6 +103,8 @@ main{position:relative;z-index:3;flex:1;width:100%;max-width:1100px;margin:0 aut
 .ex{position:relative;overflow:hidden;padding:18px;display:flex;flex-direction:column;gap:12px;animation:popIn .5s both}.ex::before{content:"";position:absolute;right:-34px;top:-34px;width:120px;height:120px;border-radius:50%;background:color-mix(in srgb,var(--teal2) 14%,transparent)}
 .ex h3{font-size:21px;font-weight:800;line-height:1.25;color:var(--deep)}.meta{display:flex;flex-wrap:wrap;gap:7px;align-items:center;font-weight:700;color:var(--ink2);font-size:15px}.ex .btn{margin-top:auto}
 .tm{padding:10px 13px;border-radius:14px;background:#fff6dc;border:1px solid #f3d98d;color:#6d4b00;font-weight:700;font-size:15px;line-height:1.5}.cd{display:block;font:800 21px/1.3 var(--en),var(--ml);font-variant-numeric:tabular-nums;color:#8a4b00}.nowbox .cdb{text-align:center;padding:8px 12px}.nowbox .cdb small{color:#6d4b00;font-size:12.5px;line-height:1.3}.cdb .cd{font-size:16px;line-height:1.25;color:inherit;max-width:86px;margin:auto}
+.me{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:10px 12px 10px 16px;border-radius:16px;background:linear-gradient(100deg,#e2f6f1,#fff);border:1px solid var(--line)}.me>div{flex:1;line-height:1.3}.me b{display:block;font:800 17px/1.25 var(--en);color:var(--deep2)}.me small{font-weight:700;color:var(--muted);font-size:14px}.ex.dn{background:#f1fbf6;border-color:#bfe5cf}
+.fold{display:flex;align-items:center;gap:16px;width:100%;max-width:560px;margin:22px auto 0;padding:16px 18px;border-radius:22px;border:2px solid #f1cf74;background:linear-gradient(120deg,#fff3cd,#fff 70%);box-shadow:var(--sh);cursor:pointer;text-align:left;transition:transform .2s}.fold:hover{transform:translateY(-3px)}.fold svg{width:62px;flex:none;filter:drop-shadow(0 5px 6px rgba(120,80,0,.25))}.fold span{flex:1}.fold b{display:block;font:800 clamp(17px,4.6vw,21px)/1.2 var(--en);color:var(--deep)}.fold small{font-weight:700;color:var(--ink2);font-size:15px}.fold i{min-width:42px;height:42px;padding:0 10px;border-radius:21px;display:grid;place-items:center;font:800 19px var(--en);color:#fff;background:var(--deep2)}
 /* form */
 .wrap{max-width:720px;margin:0 auto}.form{padding:clamp(18px,3.4vw,32px)}
 .fh{display:flex;align-items:center;gap:14px;padding-bottom:16px;margin-bottom:18px;border-bottom:1px dashed var(--line)}.fh img{width:60px;height:60px;border-radius:50%}.fh b{display:block;font-size:19px;line-height:1.25}.fh small{color:var(--muted);font-weight:700;font-size:14px}
@@ -263,13 +265,21 @@ function kswCore(q, S){
   function marks(r){ return r ? { a:+r.a, b:+r.b, c:+r.c, total:+r.total, lang:r.lang, med:r.med } : null; }
 
   /* ---------- കുട്ടികൾക്ക് ---------- */
-  if (act==='home') return { v:4, ts:Date.now(), exams:S.rows('Exams').map(pubExam).reverse(), questions:S.rows('Questions').map(pubQ).reverse() };
+  if (act==='home') return { v:5, ts:Date.now(), exams:S.rows('Exams').map(pubExam).reverse(), questions:S.rows('Questions').map(pubQ).reverse() };
 
   if (act==='lookup'){
     if (!/^[6-9]\d{9}$/.test(q.mobile)) kswFail('ശരിയായ 10 അക്ക മൊബൈൽ നമ്പർ നൽകുക.');
     var s0 = kswFind(S.rows('Students'),'mobile',q.mobile);
     if (!s0) return { student:null };
     return { student:pubS(s0), registered:!!kswFind(S.rows('ExamRegs'),'key',q.examId+'|'+s0.regNo), done:doneOf(q.examId,s0.regNo) };
+  }
+
+  /* ഈ മൊബൈൽ നമ്പറിലെ കുട്ടി എഴുതിക്കഴിഞ്ഞ പേപ്പറുകൾ */
+  if (act==='mine'){
+    var sm = /^[6-9]\d{9}$/.test(q.mobile) ? kswFind(S.rows('Students'),'mobile',q.mobile) : null, dn = {};
+    if (!sm) return { student:null, done:dn };
+    S.rows('Subs').forEach(function(r){ if (r.regNo===sm.regNo) (dn[r.examId]=dn[r.examId]||{})[r.paper]=true; });
+    return { student:{ regNo:sm.regNo, name:sm.name }, done:dn };
   }
 
   if (act==='school'){
@@ -458,7 +468,7 @@ setInterval(()=>{const a=syncOpen(HOME&&HOME.exams),b=syncOpen(AD&&AD.exams);
  if(a&&!CUR&&!REGV&&!OV&&(PAGE==='home'||PAGE==='exam'))DRAW[PAGE]();if(b&&PAGE==='admin'&&(TAB==='dash'||TAB==='exams')&&!document.querySelector('.modal'))drawAdmin();
  document.querySelectorAll('[data-cd]').forEach(x=>x.textContent=left(x.dataset.cd))},1000);
 function drawHome(){
- const o=HOME&&HOME.exams.find(e=>e.open),p=HOME&&HOME.exams.find(e=>e.published),w=HOME&&HOME.exams.filter(waiting).sort((a,b)=>a.openAt<b.openAt?-1:1)[0];
+ const o=HOME&&inOrder().find(e=>e.open&&!attended(e)),p=HOME&&HOME.exams.find(e=>e.published),w=HOME&&HOME.exams.filter(waiting).sort((a,b)=>a.openAt<b.openAt?-1:1)[0];
  $('now').innerHTML=o?`<div><small>ഇപ്പോൾ നടക്കുന്ന പരീക്ഷ</small><b>${esc(o.name)}</b></div><a class="btn yel" href="#exam">പങ്കെടുക്കുക</a>`:w?`<div><small>അടുത്ത പരീക്ഷ</small><b>${esc(w.name)}</b><small>${when(w.openAt)}</small></div><a class="btn yel cdb" href="#exam"><span><small>തുറക്കാൻ ഇനി</small>${cd(w.openAt)}</span></a>`:p?`<div><small>റിസൾട്ട് പ്രസിദ്ധീകരിച്ചു</small><b>${esc(p.name)}</b></div><a class="btn yel" href="#result">റിസൾട്ട് നോക്കുക</a>`:`<div><small>USS മോഡൽ പരീക്ഷ</small><b>${HOME?'പുതിയ പരീക്ഷ ഉടൻ വരും':homeErr?'വിവരങ്ങൾ ലഭിച്ചില്ല':'ലോഡ് ചെയ്യുന്നു'}</b></div><a class="btn yel" href="#questions">പരിശീലിക്കുക</a>`}
 (function(){let i=0;$('name').innerHTML=['KATF','SCHOLAR','WINNER'].map((w,n)=>`<span class="n${n+1}" aria-hidden="true">${[...w].map(c=>`<i style="--i:${i++}">${c}</i>`).join('')}</span>`).join('');
  const t=['ഒരു മൊബൈൽ നമ്പർ, എന്നും ഒരേ രജിസ്റ്റർ നമ്പർ','OMR മാതൃകയിൽ ഓൺലൈൻ പരീക്ഷ','പേപ്പർ 1, പേപ്പർ 2: ആകെ 100 മാർക്ക്','റിസൾട്ട് പ്രോഗ്രസ് കാർഡായി ഡൗൺലോഡ് ചെയ്യാം','സ്കൂളുകൾക്ക് മാർക്ക് ലിസ്റ്റ് PDF ആയി ലഭിക്കും'];$('marq').innerHTML=[...t,...t].map(x=>`<span>${x}</span>`).join('');
@@ -466,10 +476,29 @@ function drawHome(){
 
 /* ================= മോഡൽ എക്സാം ================= */
 let CUR=null; /* {exam, st, done} */
+/* ഈ ഫോണിൽ അവസാനം ഉപയോഗിച്ച കുട്ടി എഴുതിയ പേപ്പറുകൾ */
+let MINE=LS.get('ksw_mine',null),FOLD=false;
+function mineSet(m){MINE=m;m?LS.set('ksw_mine',m):LS.del('ksw_mine')}
+async function loadMine(){const mob=LS.get('ksw_mob','');if(!mob){if(MINE)mineSet(null);return}
+ if(MINE&&MINE.mobile!==mob)mineSet(null);
+ try{const r=await api('mine',{mobile:mob});if(LS.get('ksw_mob','')===mob)mineSet(r.student?{mobile:mob,st:r.student,done:r.done}:null)}catch(e){}}
+function mineDone(x,s,done){const m=MINE&&MINE.mobile===s.mobile?MINE:{mobile:s.mobile,done:{}};m.st={regNo:s.regNo,name:s.name};m.done[x.id]={...done};mineSet(m)}
+function doneIn(e){if(!MINE)return{};const d={...(MINE.done[e.id]||{})},p=LS.get('ksw_pend',{});[1,2].forEach(n=>{if(p[pkey(e.id,n,MINE.st.regNo)])d[n]=true});return d}
+const complete=e=>{const d=doneIn(e);return(e.p1||e.p2)&&[1,2].every(p=>!e['p'+p]||d[p])};
+/* പൂർത്തിയാക്കിയത്, അല്ലെങ്കിൽ ഒരു പേപ്പർ എഴുതിയ ശേഷം അടഞ്ഞത് */
+const attended=e=>{const d=doneIn(e);return complete(e)||((d[1]||d[2])&&!e.open&&!waiting(e))};
+const inOrder=()=>HOME.exams.slice().reverse(); /* അഡ്മിൻ ആദ്യം ചേർത്തത് ആദ്യം */
 function drawExams(){
  const el=$('s-exam');if(CUR)return drawHub();
- el.innerHTML=head('MODEL EXAM','മോഡൽ പരീക്ഷ','എഴുതേണ്ട പരീക്ഷ തിരഞ്ഞെടുത്ത് രജിസ്റ്റർ ചെയ്യുക. ഒരേ മൊബൈൽ നമ്പറിൽ എല്ലാ പരീക്ഷയ്ക്കും ഒരേ രജിസ്റ്റർ നമ്പറായിരിക്കും.')+(!HOME?loading():HOME.exams.length?`<div class="list">${HOME.exams.map(e=>`<article class="card ex"><div class="meta"><span class="pill ${e.open?'':e.published||waiting(e)?'gold':'off'}">${e.open?'രജിസ്ട്രേഷൻ തുറന്നു':e.published?'റിസൾട്ട് വന്നു':waiting(e)?'ഉടൻ വരുന്നു':e.sched?'സമയം കഴിഞ്ഞു':'തുറന്നിട്ടില്ല'}</span></div><h3>${esc(e.name)}</h3><div class="meta">തീയതി ${dmy(e.date)}<span class="pill off">${[e.p1&&'പേപ്പർ 1',e.p2&&'പേപ്പർ 2'].filter(Boolean).join(' + ')}</span></div>${waiting(e)?`<div class="tm"><b>${when(e.openAt)}</b>-ന് തുറക്കും${cd(e.openAt)}</div>`:e.open&&e.sched&&e.closeAt?`<div class="tm"><b>${when(e.closeAt)}</b> വരെ മാത്രം</div>`:''}${e.open?`<button class="btn yel" data-ex="${esc(e.id)}">രജിസ്റ്റർ ചെയ്ത് എഴുതുക</button>`:e.published?`<a class="btn" href="#result">റിസൾട്ട് നോക്കുക</a>`:`<button class="btn gh" disabled>${e.sched&&!waiting(e)?'പരീക്ഷ അവസാനിച്ചു':'കാത്തിരിക്കുക'}</button>`}</article>`).join('')}</div>`:'<div class="empty">പരീക്ഷകൾ ഒന്നും ചേർത്തിട്ടില്ല. അൽപ്പം കഴിഞ്ഞ് നോക്കുക.</div>')}
-$('s-exam').addEventListener('click',e=>{const b=e.target.closest('[data-ex]');if(b)regForm(HOME.exams.find(x=>x.id===b.dataset.ex));const p=e.target.closest('[data-paper]');if(p)busy(p,()=>openPaper(+p.dataset.paper));if(e.target.closest('[data-exlist]')){CUR=null;drawExams();scrollTo(0,0)}});
+ if(!HOME){el.innerHTML=head('MODEL EXAM','മോഡൽ പരീക്ഷ')+loading();return}
+ const all=inOrder(),at=all.filter(attended),todo=all.filter(e=>!attended(e));
+ if(FOLD&&at.length){el.innerHTML=head('ATTENDED EXAMS','അറ്റൻഡ് ചെയ്ത എക്സാമുകൾ')+`<button class="btn gh sm" data-fold="">മറ്റ് പരീക്ഷകൾ</button><div class="list" style="margin-top:14px">${at.map(e=>`<article class="card ex dn"><div class="meta"><span class="pill">✓ പങ്കെടുത്തു</span></div><h3>${esc(e.name)}</h3><div class="meta">തീയതി ${dmy(e.date)}<span class="pill off">${[1,2].filter(p=>doneIn(e)[p]).map(p=>'പേപ്പർ '+p).join(' + ')} എഴുതി</span></div>${e.published?`<a class="btn yel" href="#result" data-res="${esc(e.id)}">റിസൾട്ട് നോക്കുക</a>`:'<div class="tm">റിസൾട്ട് പ്രസിദ്ധീകരിച്ചിട്ടില്ല. വന്നാൽ ഇവിടെ കാണാം.</div>'}</article>`).join('')}</div>`;return}
+ FOLD=false;
+ el.innerHTML=head('MODEL EXAM','മോഡൽ പരീക്ഷ','എഴുതേണ്ട പരീക്ഷ തിരഞ്ഞെടുത്ത് രജിസ്റ്റർ ചെയ്യുക. ഒരേ മൊബൈൽ നമ്പറിൽ എല്ലാ പരീക്ഷയ്ക്കും ഒരേ രജിസ്റ്റർ നമ്പറായിരിക്കും.')+
+ (MINE?`<div class="me"><div><b>${esc(MINE.st.name)}</b><small>രജിസ്റ്റർ നമ്പർ ${esc(MINE.st.regNo)}</small></div><button class="btn gh sm" data-other>മറ്റൊരു കുട്ടി</button></div>`:'')+
+ (todo.length?`<div class="list">${todo.map(e=>{const d=doneIn(e),part=d[1]||d[2],w=waiting(e);return`<article class="card ex"><div class="meta"><span class="pill ${e.open?'':e.published||w?'gold':'off'}">${e.open?'രജിസ്ട്രേഷൻ തുറന്നു':e.published?'റിസൾട്ട് വന്നു':w?'ഉടൻ വരുന്നു':e.sched?'സമയം കഴിഞ്ഞു':'തുറന്നിട്ടില്ല'}</span>${part?`<span class="pill gold">പേപ്പർ ${d[1]?2:1} ബാക്കി</span>`:''}</div><h3>${esc(e.name)}</h3><div class="meta">തീയതി ${dmy(e.date)}<span class="pill off">${[e.p1&&'പേപ്പർ 1',e.p2&&'പേപ്പർ 2'].filter(Boolean).join(' + ')}</span></div>${w?`<div class="tm"><b>${when(e.openAt)}</b>-ന് തുറക്കും${cd(e.openAt)}</div>`:e.open&&e.sched&&e.closeAt?`<div class="tm"><b>${when(e.closeAt)}</b> വരെ മാത്രം</div>`:''}${e.open?`<button class="btn yel" data-ex="${esc(e.id)}">${part?`പേപ്പർ ${d[1]?2:1} എഴുതുക`:'രജിസ്റ്റർ ചെയ്ത് എഴുതുക'}</button>`:e.published?`<a class="btn" href="#result">റിസൾട്ട് നോക്കുക</a>`:`<button class="btn gh" disabled>${e.sched&&!w?'പരീക്ഷ അവസാനിച്ചു':'കാത്തിരിക്കുക'}</button>`}</article>`}).join('')}</div>`:`<div class="empty">${at.length?'ഇപ്പോഴുള്ള എല്ലാ പരീക്ഷകളും നിങ്ങൾ എഴുതിക്കഴിഞ്ഞു. പുതിയ പരീക്ഷ വരുമ്പോൾ ഇവിടെ കാണാം.':'പരീക്ഷകൾ ഒന്നും ചേർത്തിട്ടില്ല. അൽപ്പം കഴിഞ്ഞ് നോക്കുക.'}</div>`)+
+ (at.length?`<button class="fold" data-fold="1"><svg viewBox="0 0 64 52" aria-hidden="true"><path d="M4 10a6 6 0 0 1 6-6h14l7 7h23a6 6 0 0 1 6 6v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#e0a010"/><path d="M4 20h56v22a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#ffcf4d"/><path d="M23 34l7 7 13-14" fill="none" stroke="#07505a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>ATTENDED EXAMS</b><small>അറ്റൻഡ് ചെയ്ത എക്സാമുകൾ</small></span><i>${at.length}</i></button>`:'')}
+$('s-exam').addEventListener('click',e=>{const b=e.target.closest('[data-ex]');if(b)regForm(HOME.exams.find(x=>x.id===b.dataset.ex));const fo=e.target.closest('[data-fold]');if(fo){FOLD=!!fo.dataset.fold;drawExams();scrollTo(0,0)}const rs=e.target.closest('[data-res]');if(rs)PICK={ex:rs.dataset.res,reg:MINE.st.regNo};if(e.target.closest('[data-other]')){LS.del('ksw_mob');mineSet(null);drawExams();toast('ഇനി മറ്റൊരു കുട്ടിക്ക് രജിസ്റ്റർ ചെയ്യാം.')}const p=e.target.closest('[data-paper]');if(p)busy(p,()=>openPaper(+p.dataset.paper));if(e.target.closest('[data-exlist]')){CUR=null;drawExams();scrollTo(0,0)}});
 let REGV=false;
 function regForm(ex){
  REGV=true;const el=$('s-exam'),opt=(n,a)=>a.map(x=>`<label><input type="radio" name="${n}" value="${x[0]}"><span>${x[1]}</span></label>`).join('');
@@ -506,10 +535,10 @@ function regForm(ex){
 
 /* രജിസ്ട്രേഷന് ശേഷം: പേപ്പർ തിരഞ്ഞെടുക്കൽ */
 const pkey=(ex,p,r)=>ex+'|'+p+'|'+r;
-function drawHub(){REGV=false;const{exam:x,st:s,done}=CUR,pend=LS.get('ksw_pend',{});
+function drawHub(){REGV=false;const{exam:x,st:s,done}=CUR,pend=LS.get('ksw_pend',{});mineDone(x,s,done);
  $('s-exam').innerHTML=head(esc(x.name),'പരീക്ഷ ആരംഭിക്കാം')+`<div class="wrap"><div class="regno"><small>രജിസ്റ്റർ നമ്പർ</small><b>${esc(s.regNo)}</b><p>${esc(s.name)}</p><small>റിസൾട്ട് നോക്കാൻ ഈ നമ്പർ എഴുതിവെക്കുക</small></div>
  <div class="papers">${[1,2].filter(p=>x['p'+p]).map(p=>{const w=pend[pkey(x.id,p,s.regNo)],d=done[p]||w;return`<div class="card pp ${d?'d':''}"><h3>PAPER ${p}</h3><p>${PARTS[p].map((q,i)=>p===1&&!i?q[0]+' ('+langMl(s.lang)+')':q[0]).join(', ')}</p><div class="meta">50 ചോദ്യം, 50 മാർക്ക്</div>${w?`<span class="pill gold">അയയ്ക്കാൻ ബാക്കി</span><button class="btn" data-send>ഇപ്പോൾ അയയ്ക്കുക</button>`:d?'<span class="pill">✓ സമർപ്പിച്ചു</span>':`<button class="btn ${p===1||done[1]?'yel':''}" data-paper="${p}">പേപ്പർ ${p} എഴുതുക</button>`}</div>`}).join('')}</div>
- ${[1,2].every(p=>!x['p'+p]||done[p])?'<div class="verdict">പരീക്ഷ പൂർത്തിയായി! റിസൾട്ട് പ്രസിദ്ധീകരിക്കുമ്പോൾ ഡാഷ്ബോർഡിലെ Exam Result-ൽ കാണാം.</div>':''}<div class="acts"><button class="btn gh sm" data-exlist>മറ്റ് പരീക്ഷകൾ</button></div></div>`;
+ ${[1,2].every(p=>!x['p'+p]||done[p])?'<div class="verdict">പരീക്ഷ പൂർത്തിയായി! ഈ എക്സാം ഇനി Attended Exams ഫോൾഡറിൽ കാണാം. റിസൾട്ട് പ്രസിദ്ധീകരിക്കുമ്പോൾ Exam Result-ൽ മാർക്കും ഉത്തരങ്ങളും കാണാം.</div>':''}<div class="acts"><button class="btn gh sm" data-exlist>മറ്റ് പരീക്ഷകൾ</button></div></div>`;
  const b=$('s-exam').querySelector('[data-send]');if(b)b.onclick=()=>busy(b,flush)}
 
 /* ---------- എക്സാം HTML പ്ലെയർ (ഒറ്റപ്പെട്ട sandbox-ൽ) ---------- */
@@ -533,10 +562,11 @@ async function flush(){if(flushing)return;flushing=true;const q=LS.get('ksw_pend
 addEventListener('online',flush);setInterval(()=>{if(Object.keys(LS.get('ksw_pend',{})).length)flush()},45000);
 
 /* ================= റിസൾട്ട് ================= */
-let RES=null,RTAB='kid',SR=null;
-function drawResult(){const l=HOME?HOME.exams.filter(e=>e.published):[];
+let PICK=null,RES=null,RTAB='kid',SR=null;
+function drawResult(){if(PICK)RTAB='kid';const l=HOME?HOME.exams.filter(e=>e.published):[];
  $('s-result').innerHTML=head('EXAM RESULT','പരീക്ഷാഫലം')+(!HOME?loading():!l.length?'<div class="empty">റിസൾട്ട് ഒന്നും പ്രസിദ്ധീകരിച്ചിട്ടില്ല. പ്രസിദ്ധീകരിക്കുമ്പോൾ ഇവിടെ കാണാം.</div>':`<div class="wrap"><div class="seg" role="tablist"><button role="tab" data-rt="kid" aria-selected="${RTAB==='kid'}">കുട്ടിയുടെ റിസൾട്ട്</button><button role="tab" data-rt="school" aria-selected="${RTAB==='school'}">സ്കൂൾ മാർക്ക് ലിസ്റ്റ്</button></div><form class="card form" id="rForm" autocomplete="off"><div class="fld"><label for="qEx">പരീക്ഷ തിരഞ്ഞെടുക്കുക</label><select class="inp" id="qEx">${l.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}, ${dmy(e.date)}</option>`).join('')}</select></div><div class="fld"><label for="qReg">${RTAB==='kid'?'രജിസ്റ്റർ നമ്പർ':'സ്കൂൾ കോഡ് <small>5 അക്കം</small>'}</label><input class="inp pin" id="qReg" inputmode="numeric" maxlength="${RTAB==='kid'?6:5}" placeholder="${RTAB==='kid'?'------':'-----'}"></div><button class="btn yel big" id="qGo">${RTAB==='kid'?'റിസൾട്ട് കാണുക':'മാർക്ക് ലിസ്റ്റ് കാണുക'}</button><div class="msg" id="qMsg" role="alert"></div></form></div><div id="rOut"></div>`);
  if(!l.length)return;$('s-result').querySelectorAll('[data-rt]').forEach(b=>b.onclick=()=>{if(RTAB!==b.dataset.rt){RTAB=b.dataset.rt;drawResult()}});$('qReg').oninput=e=>e.target.value=e.target.value.replace(/\D/g,'');$('qEx').onchange=()=>{$('rOut').innerHTML='';$('qMsg').textContent=''};
+ if(PICK){const k=PICK;if(l.some(e=>e.id===k.ex)){PICK=null;RTAB='kid';$('qEx').value=k.ex;$('qReg').value=k.reg;setTimeout(()=>$('rForm')&&$('rForm').requestSubmit())}}
  $('rForm').onsubmit=e=>{e.preventDefault();$('rOut').innerHTML='';$('qMsg').textContent='';if(RTAB==='school'){if(!/^\d{5}$/.test($('qReg').value)){$('qMsg').textContent='5 അക്ക സ്കൂൾ കോഡ് നൽകുക.';return}busy($('qGo'),async()=>{try{SR=await api('schoolResult',{examId:$('qEx').value,code:$('qReg').value});drawSchool()}catch(x){$('qMsg').textContent=x.message}});return}if(!/^\d{6}$/.test($('qReg').value)){$('qMsg').textContent='6 അക്ക രജിസ്റ്റർ നമ്പർ നൽകുക.';return}busy($('qGo'),async()=>{try{RES=await api('result',{examId:$('qEx').value,regNo:$('qReg').value});drawCard()}catch(e){$('qMsg').textContent=e.message}})}}
 const verdict=(t,m)=>{const p=t/m*100;return p>=70?'മികച്ച പ്രകടനം! അഭിനന്ദനങ്ങൾ.':p>=50?'നല്ല പ്രകടനം. തെറ്റിയ ചോദ്യങ്ങൾ ഒന്നുകൂടി പഠിക്കൂ.':'കൂടുതൽ പരിശീലിച്ചാൽ അടുത്ത തവണ മുന്നേറാം.'};
 const maxOf=R=>(R.exam.p1?50:0)+(R.exam.p2?50:0)||100;
@@ -544,7 +574,7 @@ const partName=(p,i,r)=>p===1&&!i?`ഒന്നാം ഭാഷ (${langMl(r.lang
 function drawCard(){const R=RES,s=R.student,tot=(R.p1?R.p1.total:0)+(R.p2?R.p2.total:0),mx=maxOf(R);
  $('rOut').innerHTML=`<article class="card pc" id="pc"><div class="pbg pch"><img src="${ASSETS.EMBLEM}" alt=""><div><b>KATF <i>SCHOLAR WINNER</i></b><small>PROGRESS CARD</small></div></div><div class="pcb"><div class="who"><div><h3>${esc(s.name)}</h3><p>രജിസ്റ്റർ നമ്പർ <b>${esc(s.regNo)}</b><br>${esc(s.school)}${s.code?' ('+esc(s.code)+')':''}<br>${esc(s.district)}<br><b>${esc(R.exam.name)}</b>, ${dmy(R.exam.date)}</p></div><div class="ring" style="--p:${tot/mx*100}"><b>${tot}</b><small>/ ${mx}</small></div></div>
  <div class="pcg">${[1,2].filter(p=>R.exam['p'+p]).map(p=>{const r=R['p'+p];return`<section class="pbox"><header style="background:${p===1?'#07606a':'#1a4f96'}"><span>PAPER ${p}</span><span>${r?r.total+' / 50':''}</span></header>${r?['a','b','c'].map((k,i)=>`<div><p>${esc(partName(p,i,r))}<b>${r[k]} <small>/ ${PARTS[p][i][1]}</small></b></p><span class="mt"><i style="width:${r[k]/PARTS[p][i][1]*100}%;--c:${PARTS[p][i][2]}"></i></span></div>`).join(''):'<div class="ab">ഈ പേപ്പർ എഴുതിയിട്ടില്ല</div>'}</section>`}).join('')}</div>
- <div class="verdict">ആകെ മാർക്ക് ${tot} / ${mx}<br>${verdict(tot,mx)}</div><div class="acts"><button class="btn yel" id="cDl">കാർഡ് ഡൗൺലോഡ്</button><button class="btn" id="cSh" style="--c:#189a55">ഷെയർ ചെയ്യുക</button>${[1,2].filter(p=>R['p'+p]).map(p=>`<button class="btn gh" data-rv="${p}">പേപ്പർ ${p} ഉത്തരങ്ങൾ</button>`).join('')}</div></div></article>`;
+ <div class="verdict">ആകെ മാർക്ക് ${tot} / ${mx}<br>${verdict(tot,mx)}</div><div class="acts"><button class="btn yel" id="cDl">കാർഡ് ഡൗൺലോഡ്</button><button class="btn" id="cSh" style="--c:#189a55">ഷെയർ ചെയ്യുക</button>${[1,2].filter(p=>R['p'+p]).map(p=>`<button class="btn gh" data-rv="${p}">പേപ്പർ ${p} ഉത്തരങ്ങൾ കാണുക</button>`).join('')}</div></div></article>`;
  $('cDl').onclick=e=>busy(e.currentTarget,async()=>save(await cardImg(),`KATF_Scholar_Winner_${s.regNo}.png`));
  $('cSh').onclick=e=>busy(e.currentTarget,async()=>{const b=await cardImg(),f=new File([b],`KATF_Scholar_Winner_${s.regNo}.png`,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f],title:'KATF SCHOLAR WINNER'})}catch(_){}else{save(b,f.name);toast('ചിത്രം ഡൗൺലോഡ് ചെയ്തു. WhatsApp-ൽ അയയ്ക്കാം.')}});
  $('rOut').querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>busy(b,async()=>{try{const p=+b.dataset.rv,r=await api('review',{examId:R.exam.id,paper:p,regNo:s.regNo});overlay('പേപ്പർ '+p+', ഉത്തരങ്ങൾ',s.name,r.html,{mode:'review',st:{regNo:s.regNo},rec:r.rec})}catch(e){toast(e.message,1)}}));
@@ -623,7 +653,7 @@ function drawAdmin(){const el=$('s-admin');
  if(!TK){el.innerHTML=`<div class="wrap" style="max-width:420px;padding-top:24px"><form class="card form" id="lg"><div class="lk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><div class="fld" style="text-align:center"><label for="pw">അഡ്മിൻ പാസ്‌വേഡ് (6 അക്കം)</label><input class="inp pin" id="pw" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></div><button class="btn big" id="lgGo">പ്രവേശിക്കുക</button><div class="msg" id="lgM" role="alert"></div></form></div>`;
   $('lg').onsubmit=e=>{e.preventDefault();busy($('lgGo'),async()=>{try{setTk((await api('login',{pass:$('pw').value})).token);await reAdmin()}catch(x){if($('lgM'))$('lgM').textContent=x.message}})};return}
  if(!AD){el.innerHTML=`<div class="empty" style="margin-top:20px">${SPIN} ലോഡ് ചെയ്യുന്നു</div>`;reAdmin().catch(e=>{if(TK)el.innerHTML=`<div class="empty" style="margin-top:20px">${esc(e.message)}<br><br><button class="btn" onclick="drawAdmin()">വീണ്ടും ശ്രമിക്കുക</button></div>`});return}
- el.innerHTML=`<div class="row sp" style="margin-bottom:4px"><div class="ph" style="margin:0"><h2><span>ADMIN PANEL</span></h2></div><div class="row"><button class="btn gh sm" data-a="ref">പുതുക്കുക</button><button class="btn gh sm" data-a="out">ലോഗ് ഔട്ട്</button></div></div><div class="tabs" role="tablist">${[['dash','ഡാഷ്ബോർഡ്'],['exams','എക്സാമുകൾ'],['res','റിസൾട്ടുകൾ'],['reg','രജിസ്ട്രേഷനുകൾ'],['qp','ചോദ്യപേപ്പറുകൾ']].map(t=>`<button role="tab" data-tab="${t[0]}" aria-selected="${TAB===t[0]}">${t[1]}</button>`).join('')}</div>${LIVE&&HOME&&!(HOME.v>=4)?'<div class="note">Apps Script-ൽ പഴയ Code.gs ആണ് പ്രവർത്തിക്കുന്നത്. പുതിയ Code.gs പേസ്റ്റ് ചെയ്ത് New version ആയി Deploy ചെയ്യുക.</div>':''}<div id="ap">${({dash:aDash,exams:aExams,res:aRes,reg:aReg,qp:aQp})[TAB]()}</div>`;const ts=el.querySelector('.tabs'),on=ts.querySelector('[aria-selected=true]');ts.scrollLeft=on.offsetLeft-ts.offsetLeft-20}
+ el.innerHTML=`<div class="row sp" style="margin-bottom:4px"><div class="ph" style="margin:0"><h2><span>ADMIN PANEL</span></h2></div><div class="row"><button class="btn gh sm" data-a="ref">പുതുക്കുക</button><button class="btn gh sm" data-a="out">ലോഗ് ഔട്ട്</button></div></div><div class="tabs" role="tablist">${[['dash','ഡാഷ്ബോർഡ്'],['exams','എക്സാമുകൾ'],['res','റിസൾട്ടുകൾ'],['reg','രജിസ്ട്രേഷനുകൾ'],['qp','ചോദ്യപേപ്പറുകൾ']].map(t=>`<button role="tab" data-tab="${t[0]}" aria-selected="${TAB===t[0]}">${t[1]}</button>`).join('')}</div>${LIVE&&HOME&&!(HOME.v>=5)?'<div class="note">Apps Script-ൽ പഴയ Code.gs ആണ് പ്രവർത്തിക്കുന്നത്. പുതിയ Code.gs പേസ്റ്റ് ചെയ്ത് New version ആയി Deploy ചെയ്യുക.</div>':''}<div id="ap">${({dash:aDash,exams:aExams,res:aRes,reg:aReg,qp:aQp})[TAB]()}</div>`;const ts=el.querySelector('.tabs'),on=ts.querySelector('[aria-selected=true]');ts.scrollLeft=on.offsetLeft-ts.offsetLeft-20}
 const exOpt=()=>AD.exams.map(e=>`<option value="${esc(e.id)}" ${SEL===e.id?'selected':''}>${esc(e.name)}, ${dmy(e.date)}</option>`).join('');
 function selEx(){if(!AD.exams.some(e=>e.id===SEL))SEL=AD.exams[0]&&AD.exams[0].id;return AD.exams.find(e=>e.id===SEL)}
 const status=e=>`<span class="pill ${e.published||waiting(e)?'gold':e.open?'':'off'}">${e.published?'റിസൾട്ട് പ്രസിദ്ധീകരിച്ചു':e.open?'രജിസ്ട്രേഷൻ തുറന്നു':waiting(e)?'സമയം സെറ്റ് ചെയ്തു':e.sched?'സമയം കഴിഞ്ഞു':'അടച്ചു'}</span>`;
@@ -688,10 +718,10 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 /* ================= റൂട്ടിംഗ് ================= */
 const PG={home:[],exam:['MODEL EXAM','മോഡൽ പരീക്ഷ'],result:['EXAM RESULT','പരീക്ഷാഫലം'],questions:['MODEL QUESTIONS','ചോദ്യപേപ്പറുകൾ'],admin:['ADMIN','അഡ്മിൻ']};
 const DRAW={home:drawHome,exam:drawExams,result:drawResult,questions:drawQuestions,admin:drawAdmin};let PAGE=null;
-async function route(){const h=location.hash.slice(1),p=PG[h]?h:'home';if(p!==PAGE){closeOv();PAGE=p;CUR=null;REGV=false;QS=null;scrollTo(0,0);document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+p));$('hdr').classList.toggle('mini',p!=='home');$('pgEn').textContent=PG[p][0]||'';$('pgMl').textContent=PG[p][1]||''}
- DRAW[p]();if(p==='admin')return;const was=JSON.stringify(HOME)+homeErr;await loadHome();if(PAGE===p&&!CUR&&!REGV&&!OV&&was!==JSON.stringify(HOME)+homeErr)DRAW[p]()}
+async function route(){const h=location.hash.slice(1),p=PG[h]?h:'home';if(p!==PAGE){closeOv();PAGE=p;CUR=null;FOLD=false;REGV=false;QS=null;scrollTo(0,0);document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+p));$('hdr').classList.toggle('mini',p!=='home');$('pgEn').textContent=PG[p][0]||'';$('pgMl').textContent=PG[p][1]||''}
+ DRAW[p]();if(p==='admin')return;const was=JSON.stringify([HOME,MINE])+homeErr;await Promise.all([loadHome(),p==='home'||p==='exam'?loadMine():0]);if(PAGE===p&&!CUR&&!REGV&&!OV&&was!==JSON.stringify([HOME,MINE])+homeErr)DRAW[p]()}
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if((PG[h]?h:'home')!==PAGE)route()});
-$('back').onclick=()=>{if(PAGE==='exam'&&(CUR||REGV)){CUR=null;REGV=false;drawExams();scrollTo(0,0)}else if(PAGE==='questions'&&QS){QS=null;drawQuestions();scrollTo(0,0)}else location.hash='#home'};
+$('back').onclick=()=>{if(PAGE==='exam'&&FOLD&&!CUR&&!REGV){FOLD=false;drawExams();scrollTo(0,0);return}if(PAGE==='exam'&&(CUR||REGV)){CUR=null;REGV=false;drawExams();scrollTo(0,0)}else if(PAGE==='questions'&&QS){QS=null;drawQuestions();scrollTo(0,0)}else location.hash='#home'};
 (async()=>{if(!LIVE){await Demo.init();$('demo').hidden=false}route();flush()})();
 
 </script>
