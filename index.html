@@ -102,6 +102,7 @@ main{position:relative;z-index:3;flex:1;width:100%;max-width:1100px;margin:0 aut
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
 .ex{position:relative;overflow:hidden;padding:18px;display:flex;flex-direction:column;gap:12px;animation:popIn .5s both}.ex::before{content:"";position:absolute;right:-34px;top:-34px;width:120px;height:120px;border-radius:50%;background:color-mix(in srgb,var(--teal2) 14%,transparent)}
 .ex h3{font-size:21px;font-weight:800;line-height:1.25;color:var(--deep)}.meta{display:flex;flex-wrap:wrap;gap:7px;align-items:center;font-weight:700;color:var(--ink2);font-size:15px}.ex .btn{margin-top:auto}
+.tm{padding:10px 13px;border-radius:14px;background:#fff6dc;border:1px solid #f3d98d;color:#6d4b00;font-weight:700;font-size:15px;line-height:1.5}.cd{display:block;font:800 21px/1.3 var(--en),var(--ml);font-variant-numeric:tabular-nums;color:#8a4b00}.nowbox .cdb{text-align:center;padding:8px 12px}.nowbox .cdb small{color:#6d4b00;font-size:12.5px;line-height:1.3}.cdb .cd{font-size:16px;line-height:1.25;color:inherit;max-width:86px;margin:auto}
 /* form */
 .wrap{max-width:720px;margin:0 auto}.form{padding:clamp(18px,3.4vw,32px)}
 .fh{display:flex;align-items:center;gap:14px;padding-bottom:16px;margin-bottom:18px;border-bottom:1px dashed var(--line)}.fh img{width:60px;height:60px;border-radius:50%}.fh b{display:block;font-size:19px;line-height:1.25}.fh small{color:var(--muted);font-weight:700;font-size:14px}
@@ -223,11 +224,11 @@ const BRIDGE="(function(){var C=__CFG__,mem=C.mem||{},sent=false;\nfunction post
 var KSW_TABLES = {
   Students:  ['regNo','mobile','name','gender','school','district','sub','medium','lang','created','code'],
   ExamRegs:  ['key','examId','regNo','medium','lang','time'],
-  Exams:     ['id','name','date','p1','p1name','p2','p2name','open','published','created'],
+  Exams:     ['id','name','date','p1','p1name','p2','p2name','open','published','created','openAt','closeAt'],
   Subs:      ['key','examId','paper','regNo','lang','med','a','b','c','total','answers','time'],
   Questions: ['id','subject','title','mime','fileId','url','fname','created']
 };
-var KSW_WRITES = { register:1, submit:1, saveExam:1, examFlag:1, delExam:1, addQuestion:1, delQuestion:1, resetSub:1, editStudent:1 };
+var KSW_WRITES = { register:1, submit:1, saveExam:1, examFlag:1, delExam:1, addQuestion:1, delQuestion:1, resetSub:1, editStudent:1, schedule:1 };
 function kswFail(m){ var e = new Error(m); e.user = true; throw e; }
 /* ഒരേ മാർക്കിന് ഒരേ റാങ്ക്; തൊട്ടടുത്ത മാർക്കിന് അടുത്ത റാങ്ക് (1,1,1,2,3...) */
 function kswRank(l){ l.sort(function(a,b){ return b.total-a.total || (a.name<b.name?-1:a.name>b.name?1:0); }); l.forEach(function(o,i){ o.rank = !i ? 1 : l[i-1].total===o.total ? l[i-1].rank : l[i-1].rank+1; }); return l; }
@@ -236,7 +237,18 @@ function kswFind(rows, k, v){ for (var i=0;i<rows.length;i++) if (String(rows[i]
 function kswCore(q, S){
   var act = q.action;
   function exam(id){ return kswFind(S.rows('Exams'),'id',id) || kswFail('ഈ എക്സാം കണ്ടെത്താനായില്ല.'); }
-  function pubExam(e){ return { id:e.id, name:e.name, date:e.date, p1:!!e.p1, p2:!!e.p2, open:e.open==='1', published:e.published==='1' }; }
+  /* open: '1' = അഡ്മിൻ തുറന്നു, '0' = അടച്ചു, 'S' = സെറ്റ് ചെയ്ത സമയത്ത് തനിയെ (ഇന്ത്യൻ സമയം) */
+  function isOpen(e){ if (e.published==='1') return false; if (e.open!=='S') return e.open==='1'; var n=S.now(); return !!e.openAt && n>=e.openAt && (!e.closeAt || n<e.closeAt); }
+  function plan(){
+    var m = q.mode || (q.open?'1':'0'), T = /^\d{4}-\d\d-\d\d \d\d:\d\d$/, a = String(q.openAt||'').replace('T',' ').slice(0,16), z = String(q.closeAt||'').replace('T',' ').slice(0,16);
+    if (m!=='S') return { open:m==='1'?'1':'0', openAt:'', closeAt:'' };
+    if (!T.test(a)) kswFail('എക്സാം തുറക്കേണ്ട തീയതിയും സമയവും നൽകുക.');
+    if (z && !T.test(z)) kswFail('അടയ്ക്കേണ്ട തീയതിയും സമയവും പൂർണ്ണമായി നൽകുക.');
+    if (z && z<=a) kswFail('അടയ്ക്കുന്ന സമയം തുറക്കുന്ന സമയത്തിന് ശേഷമായിരിക്കണം.');
+    if (z && z<=S.now()) kswFail('അടയ്ക്കാൻ നൽകിയ സമയം കഴിഞ്ഞുപോയി.');
+    return { open:'S', openAt:a, closeAt:z };
+  }
+  function pubExam(e){ return { id:e.id, name:e.name, date:e.date, p1:!!e.p1, p2:!!e.p2, open:isOpen(e), sched:e.open==='S' && e.published!=='1', openAt:e.openAt||'', closeAt:e.closeAt||'', published:e.published==='1' }; }
   function pubQ(x){ return { id:x.id, subject:x.subject, title:x.title, mime:x.mime, url:x.url, fname:x.fname, created:x.created }; }
   function pubS(s){ return { regNo:s.regNo, mobile:s.mobile, name:s.name, gender:s.gender, school:s.school, district:s.district, code:s.code||'', medium:s.medium, lang:s.lang }; }
   function sub(ex, p, reg){ return kswFind(S.rows('Subs'),'key',ex+'|'+p+'|'+reg); }
@@ -251,7 +263,7 @@ function kswCore(q, S){
   function marks(r){ return r ? { a:+r.a, b:+r.b, c:+r.c, total:+r.total, lang:r.lang, med:r.med } : null; }
 
   /* ---------- കുട്ടികൾക്ക് ---------- */
-  if (act==='home') return { v:3, exams:S.rows('Exams').map(pubExam).reverse(), questions:S.rows('Questions').map(pubQ).reverse() };
+  if (act==='home') return { v:4, ts:Date.now(), exams:S.rows('Exams').map(pubExam).reverse(), questions:S.rows('Questions').map(pubQ).reverse() };
 
   if (act==='lookup'){
     if (!/^[6-9]\d{9}$/.test(q.mobile)) kswFail('ശരിയായ 10 അക്ക മൊബൈൽ നമ്പർ നൽകുക.');
@@ -267,7 +279,7 @@ function kswCore(q, S){
 
   if (act==='register'){
     var ex = exam(q.examId), d = {};
-    if (ex.open!=='1') kswFail('ഈ എക്സാമിന്റെ രജിസ്ട്രേഷൻ ഇപ്പോൾ തുറന്നിട്ടില്ല.');
+    if (!isOpen(ex)) kswFail('ഈ എക്സാമിന്റെ രജിസ്ട്രേഷൻ ഇപ്പോൾ തുറന്നിട്ടില്ല.');
     if (!/^[6-9]\d{9}$/.test(q.mobile)) kswFail('ശരിയായ 10 അക്ക മൊബൈൽ നമ്പർ നൽകുക.');
     d.name = String(q.name||'').toUpperCase().replace(/[^A-Z\s]/g,' ').replace(/\s+/g,' ').trim().slice(0,50);
     d.school = String(q.school||'').toUpperCase().replace(/[^A-Z0-9 .,&()\/-]/g,'').replace(/^[^A-Z0-9]+/,'').trim().slice(0,90);
@@ -290,7 +302,7 @@ function kswCore(q, S){
 
   if (act==='paper'){
     var e1 = exam(q.examId), p1 = paperNo(), s1 = who();
-    if (e1.open!=='1') kswFail('ഈ എക്സാം ഇപ്പോൾ തുറന്നിട്ടില്ല.');
+    if (!isOpen(e1)) kswFail('ഈ എക്സാം ഇപ്പോൾ തുറന്നിട്ടില്ല.');
     if (sub(e1.id,p1,s1.regNo)) kswFail('ഈ പേപ്പർ നിങ്ങൾ എഴുതിക്കഴിഞ്ഞു.');
     if (!e1['p'+p1]) kswFail('ഈ പേപ്പർ അഡ്മിൻ ചേർത്തിട്ടില്ല.');
     return { html:S.readText(e1['p'+p1]) };
@@ -351,17 +363,19 @@ function kswCore(q, S){
     var o4 = { name:String(q.name||'').trim().slice(0,80), date:String(q.date||'') };
     if (!o4.name) kswFail('എക്സാമിന്റെ പേര് നൽകുക.');
     if (!/^\d{4}-\d\d-\d\d$/.test(o4.date)) kswFail('എക്സാം തീയതി നൽകുക.');
-    var old = q.id ? exam(q.id) : null;
+    var old = q.id ? exam(q.id) : null, pl = (!old || (q.mode && old.published!=='1')) ? plan() : {};
+    for (var pk in pl) o4[pk] = pl[pk];
     [1,2].forEach(function(p){ var u=q['f'+p]; if (!u) return;
       if (old && old['p'+p] && S.rows('Subs').some(function(r){ return r.examId===old.id && +r.paper===p; })) kswFail('പേപ്പർ '+p+' കുട്ടികൾ എഴുതിക്കഴിഞ്ഞതിനാൽ ഫയൽ മാറ്റാനാകില്ല. പുതിയ എക്സാം ചേർക്കുക.');
       if (old && old['p'+p]) S.delFile(old['p'+p]);
       o4['p'+p] = S.saveFile(u.name,'text/html',{ text:u.text },false).id; o4['p'+p+'name'] = String(u.name).slice(0,80); });
     if (old) S.set('Exams','id',old.id,o4);
     else { if (!o4.p1 && !o4.p2) kswFail('ഒരു പേപ്പറിന്റെയെങ്കിലും HTML ഫയൽ ചേർക്കുക.');
-      o4.id=S.uid('EX'); o4.open=q.open?'1':'0'; o4.published='0'; o4.created=S.now(); S.add('Exams',o4); }
+      o4.id=S.uid('EX'); o4.published='0'; o4.created=S.now(); S.add('Exams',o4); }
     return { ok:true };
   }
-  if (act==='examFlag'){ var e5=exam(q.id), pt={}; if (q.field!=='open' && q.field!=='published') kswFail('?'); pt[q.field]=q.val?'1':'0'; if (q.field==='published'&&q.val) pt.open='0'; if (q.field==='open'&&q.val) pt.published='0'; S.set('Exams','id',e5.id,pt); return { ok:true }; }
+  if (act==='schedule'){ var e9=exam(q.id); if (e9.published==='1') kswFail('റിസൾട്ട് പ്രസിദ്ധീകരിച്ച എക്സാമിന് സമയം സെറ്റ് ചെയ്യാനാകില്ല.'); S.set('Exams','id',e9.id,plan()); return { ok:true }; }
+  if (act==='examFlag'){ var e5=exam(q.id), pt={}; if (q.field!=='open' && q.field!=='published') kswFail('?'); pt[q.field]=q.val?'1':'0'; if (q.field==='open'){ pt.openAt=''; pt.closeAt=''; } if (q.field==='published'&&q.val) pt.open='0'; if (q.field==='open'&&q.val) pt.published='0'; S.set('Exams','id',e5.id,pt); return { ok:true }; }
   if (act==='delExam'){ var e6=exam(q.id); ['p1','p2'].forEach(function(k){ if(e6[k]) S.delFile(e6[k]); }); S.del('Subs','examId',e6.id); S.del('ExamRegs','examId',e6.id); S.del('Exams','id',e6.id); return { ok:true }; }
   if (act==='adminPaper'){ var e7=exam(q.examId), p7=paperNo(); if(!e7['p'+p7]) kswFail('ഈ പേപ്പർ ചേർത്തിട്ടില്ല.'); return { html:S.readText(e7['p'+p7]) }; }
   if (act==='addQuestion'){
@@ -413,7 +427,7 @@ const Demo={files:new Map(),db:null,
    saveFile(n,m,d){const id='F'+Date.now()+Math.random().toString(36).slice(2,6),v=d.text!=null?{text:d.text}:{b64:d.b64};F.files.set(id,v);F.idb('readwrite',s=>s.put(v,id));return{id,url:''}},
    readText(id){const f=F.files.get(id);if(!f)kswFail('ഫയൽ കണ്ടെത്താനായില്ല.');return f.text},readB64(id){const f=F.files.get(id);if(!f)kswFail('ഫയൽ കണ്ടെത്താനായില്ല.');return f.b64},
    delFile(id){if(!/^sample/.test(id)){F.files.delete(id);F.idb('readwrite',s=>s.delete(id))}},
-   login(p){if(p!=='123456')kswFail('പാസ്‌വേഡ് തെറ്റാണ്.');return'demo'},isAdmin:t=>t==='demo',uid:p=>p+Math.random().toString(36).slice(2,9).toUpperCase(),now:()=>today()+' '+new Date().toTimeString().slice(0,5)}}};
+   login(p){if(p!=='123456')kswFail('പാസ്‌വേഡ് തെറ്റാണ്.');return'demo'},isAdmin:t=>t==='demo',uid:p=>p+Math.random().toString(36).slice(2,9).toUpperCase(),now:()=>new Date(Date.now()+198e5).toISOString().slice(0,16).replace('T',' ')}}};
 async function api(action,data){
  const q={action,...data};
  if(!LIVE){await 0;return JSON.parse(JSON.stringify(kswCore(q,Demo.S)))}
@@ -431,11 +445,21 @@ const head=(en,ml,p)=>`<div class="ph"><h2><span>${en}</span>${ml}</h2>${p?`<p>$
 
 /* ---------- ഹോം വിവരങ്ങൾ ---------- */
 let HOME=LS.get('ksw_home',null),homeErr='';
-async function loadHome(){try{HOME=await api('home');homeErr='';LS.set('ksw_home',HOME)}catch(e){homeErr=e.message;if(HOME)toast(e.message,1)}}
+async function loadHome(){try{const h=await api('home');if(h.ts)SKEW=h.ts-Date.now();delete h.ts;HOME=h;homeErr='';LS.set('ksw_home',HOME)}catch(e){homeErr=e.message;if(HOME)toast(e.message,1)}}
 const loading=()=>homeErr&&!HOME?`<div class="empty">${esc(homeErr)}<br><br><button class="btn" onclick="route()">വീണ്ടും ശ്രമിക്കുക</button></div>`:`<div class="empty">${SPIN} ലോഡ് ചെയ്യുന്നു</div>`;
+/* സമയക്രമം: സെറ്റ് ചെയ്ത സമയമാകുമ്പോൾ പേജ് പുതുക്കാതെ തന്നെ തുറക്കും */
+let SKEW=0;const ist=s=>Date.parse(s.replace(' ','T')+':00+05:30'),tnow=()=>Date.now()+SKEW;
+const when=s=>{if(!s)return'';const[d,t]=s.split(' '),[h,m]=t.split(':');return dmy(d)+', '+(h%12||12)+':'+m+(h<12?' AM':' PM')};
+const waiting=e=>e.sched&&!e.open&&tnow()<ist(e.openAt);
+const left=s=>{let n=Math.max(0,Math.ceil((ist(s)-tnow())/1000));const d=Math.floor(n/86400),p=x=>String(x).padStart(2,'0');n%=86400;return(d?d+' ദിവസം ':'')+p(Math.floor(n/3600))+':'+p(Math.floor(n%3600/60))+':'+p(n%60)};
+const cd=s=>`<span class="cd" data-cd="${esc(s)}">${left(s)}</span>`;
+function syncOpen(l){let ch=false;(l||[]).forEach(e=>{if(!e.sched)return;const n=tnow(),o=n>=ist(e.openAt)&&(!e.closeAt||n<ist(e.closeAt));if(o!==e.open){e.open=o;ch=true}});return ch}
+setInterval(()=>{const a=syncOpen(HOME&&HOME.exams),b=syncOpen(AD&&AD.exams);
+ if(a&&!CUR&&!REGV&&!OV&&(PAGE==='home'||PAGE==='exam'))DRAW[PAGE]();if(b&&PAGE==='admin'&&(TAB==='dash'||TAB==='exams')&&!document.querySelector('.modal'))drawAdmin();
+ document.querySelectorAll('[data-cd]').forEach(x=>x.textContent=left(x.dataset.cd))},1000);
 function drawHome(){
- const o=HOME&&HOME.exams.find(e=>e.open),p=HOME&&HOME.exams.find(e=>e.published);
- $('now').innerHTML=o?`<div><small>ഇപ്പോൾ നടക്കുന്ന പരീക്ഷ</small><b>${esc(o.name)}</b></div><a class="btn yel" href="#exam">പങ്കെടുക്കുക</a>`:p?`<div><small>റിസൾട്ട് പ്രസിദ്ധീകരിച്ചു</small><b>${esc(p.name)}</b></div><a class="btn yel" href="#result">റിസൾട്ട് നോക്കുക</a>`:`<div><small>USS മോഡൽ പരീക്ഷ</small><b>${HOME?'പുതിയ പരീക്ഷ ഉടൻ വരും':homeErr?'വിവരങ്ങൾ ലഭിച്ചില്ല':'ലോഡ് ചെയ്യുന്നു'}</b></div><a class="btn yel" href="#questions">പരിശീലിക്കുക</a>`}
+ const o=HOME&&HOME.exams.find(e=>e.open),p=HOME&&HOME.exams.find(e=>e.published),w=HOME&&HOME.exams.filter(waiting).sort((a,b)=>a.openAt<b.openAt?-1:1)[0];
+ $('now').innerHTML=o?`<div><small>ഇപ്പോൾ നടക്കുന്ന പരീക്ഷ</small><b>${esc(o.name)}</b></div><a class="btn yel" href="#exam">പങ്കെടുക്കുക</a>`:w?`<div><small>അടുത്ത പരീക്ഷ</small><b>${esc(w.name)}</b><small>${when(w.openAt)}</small></div><a class="btn yel cdb" href="#exam"><span><small>തുറക്കാൻ ഇനി</small>${cd(w.openAt)}</span></a>`:p?`<div><small>റിസൾട്ട് പ്രസിദ്ധീകരിച്ചു</small><b>${esc(p.name)}</b></div><a class="btn yel" href="#result">റിസൾട്ട് നോക്കുക</a>`:`<div><small>USS മോഡൽ പരീക്ഷ</small><b>${HOME?'പുതിയ പരീക്ഷ ഉടൻ വരും':homeErr?'വിവരങ്ങൾ ലഭിച്ചില്ല':'ലോഡ് ചെയ്യുന്നു'}</b></div><a class="btn yel" href="#questions">പരിശീലിക്കുക</a>`}
 (function(){let i=0;$('name').innerHTML=['KATF','SCHOLAR','WINNER'].map((w,n)=>`<span class="n${n+1}" aria-hidden="true">${[...w].map(c=>`<i style="--i:${i++}">${c}</i>`).join('')}</span>`).join('');
  const t=['ഒരു മൊബൈൽ നമ്പർ, എന്നും ഒരേ രജിസ്റ്റർ നമ്പർ','OMR മാതൃകയിൽ ഓൺലൈൻ പരീക്ഷ','പേപ്പർ 1, പേപ്പർ 2: ആകെ 100 മാർക്ക്','റിസൾട്ട് പ്രോഗ്രസ് കാർഡായി ഡൗൺലോഡ് ചെയ്യാം','സ്കൂളുകൾക്ക് മാർക്ക് ലിസ്റ്റ് PDF ആയി ലഭിക്കും'];$('marq').innerHTML=[...t,...t].map(x=>`<span>${x}</span>`).join('');
  $('parts').innerHTML=[1,2].map(p=>`<div class="card part"><h3>PAPER ${p}<span>50</span></h3>${PARTS[p].map(x=>`<p>${x[0]}<b>${x[1]}</b></p>`).join('')}</div>`).join('')})();
@@ -444,7 +468,7 @@ function drawHome(){
 let CUR=null; /* {exam, st, done} */
 function drawExams(){
  const el=$('s-exam');if(CUR)return drawHub();
- el.innerHTML=head('MODEL EXAM','മോഡൽ പരീക്ഷ','എഴുതേണ്ട പരീക്ഷ തിരഞ്ഞെടുത്ത് രജിസ്റ്റർ ചെയ്യുക. ഒരേ മൊബൈൽ നമ്പറിൽ എല്ലാ പരീക്ഷയ്ക്കും ഒരേ രജിസ്റ്റർ നമ്പറായിരിക്കും.')+(!HOME?loading():HOME.exams.length?`<div class="list">${HOME.exams.map(e=>`<article class="card ex"><div class="meta"><span class="pill ${e.open?'':e.published?'gold':'off'}">${e.open?'രജിസ്ട്രേഷൻ തുറന്നു':e.published?'റിസൾട്ട് വന്നു':'തുറന്നിട്ടില്ല'}</span></div><h3>${esc(e.name)}</h3><div class="meta">തീയതി ${dmy(e.date)}<span class="pill off">${[e.p1&&'പേപ്പർ 1',e.p2&&'പേപ്പർ 2'].filter(Boolean).join(' + ')}</span></div>${e.open?`<button class="btn yel" data-ex="${esc(e.id)}">രജിസ്റ്റർ ചെയ്ത് എഴുതുക</button>`:e.published?`<a class="btn" href="#result">റിസൾട്ട് നോക്കുക</a>`:`<button class="btn gh" disabled>കാത്തിരിക്കുക</button>`}</article>`).join('')}</div>`:'<div class="empty">പരീക്ഷകൾ ഒന്നും ചേർത്തിട്ടില്ല. അൽപ്പം കഴിഞ്ഞ് നോക്കുക.</div>')}
+ el.innerHTML=head('MODEL EXAM','മോഡൽ പരീക്ഷ','എഴുതേണ്ട പരീക്ഷ തിരഞ്ഞെടുത്ത് രജിസ്റ്റർ ചെയ്യുക. ഒരേ മൊബൈൽ നമ്പറിൽ എല്ലാ പരീക്ഷയ്ക്കും ഒരേ രജിസ്റ്റർ നമ്പറായിരിക്കും.')+(!HOME?loading():HOME.exams.length?`<div class="list">${HOME.exams.map(e=>`<article class="card ex"><div class="meta"><span class="pill ${e.open?'':e.published||waiting(e)?'gold':'off'}">${e.open?'രജിസ്ട്രേഷൻ തുറന്നു':e.published?'റിസൾട്ട് വന്നു':waiting(e)?'ഉടൻ വരുന്നു':e.sched?'സമയം കഴിഞ്ഞു':'തുറന്നിട്ടില്ല'}</span></div><h3>${esc(e.name)}</h3><div class="meta">തീയതി ${dmy(e.date)}<span class="pill off">${[e.p1&&'പേപ്പർ 1',e.p2&&'പേപ്പർ 2'].filter(Boolean).join(' + ')}</span></div>${waiting(e)?`<div class="tm"><b>${when(e.openAt)}</b>-ന് തുറക്കും${cd(e.openAt)}</div>`:e.open&&e.sched&&e.closeAt?`<div class="tm"><b>${when(e.closeAt)}</b> വരെ മാത്രം</div>`:''}${e.open?`<button class="btn yel" data-ex="${esc(e.id)}">രജിസ്റ്റർ ചെയ്ത് എഴുതുക</button>`:e.published?`<a class="btn" href="#result">റിസൾട്ട് നോക്കുക</a>`:`<button class="btn gh" disabled>${e.sched&&!waiting(e)?'പരീക്ഷ അവസാനിച്ചു':'കാത്തിരിക്കുക'}</button>`}</article>`).join('')}</div>`:'<div class="empty">പരീക്ഷകൾ ഒന്നും ചേർത്തിട്ടില്ല. അൽപ്പം കഴിഞ്ഞ് നോക്കുക.</div>')}
 $('s-exam').addEventListener('click',e=>{const b=e.target.closest('[data-ex]');if(b)regForm(HOME.exams.find(x=>x.id===b.dataset.ex));const p=e.target.closest('[data-paper]');if(p)busy(p,()=>openPaper(+p.dataset.paper));if(e.target.closest('[data-exlist]')){CUR=null;drawExams();scrollTo(0,0)}});
 let REGV=false;
 function regForm(ex){
@@ -599,13 +623,13 @@ function drawAdmin(){const el=$('s-admin');
  if(!TK){el.innerHTML=`<div class="wrap" style="max-width:420px;padding-top:24px"><form class="card form" id="lg"><div class="lk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><div class="fld" style="text-align:center"><label for="pw">അഡ്മിൻ പാസ്‌വേഡ് (6 അക്കം)</label><input class="inp pin" id="pw" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></div><button class="btn big" id="lgGo">പ്രവേശിക്കുക</button><div class="msg" id="lgM" role="alert"></div></form></div>`;
   $('lg').onsubmit=e=>{e.preventDefault();busy($('lgGo'),async()=>{try{setTk((await api('login',{pass:$('pw').value})).token);await reAdmin()}catch(x){if($('lgM'))$('lgM').textContent=x.message}})};return}
  if(!AD){el.innerHTML=`<div class="empty" style="margin-top:20px">${SPIN} ലോഡ് ചെയ്യുന്നു</div>`;reAdmin().catch(e=>{if(TK)el.innerHTML=`<div class="empty" style="margin-top:20px">${esc(e.message)}<br><br><button class="btn" onclick="drawAdmin()">വീണ്ടും ശ്രമിക്കുക</button></div>`});return}
- el.innerHTML=`<div class="row sp" style="margin-bottom:4px"><div class="ph" style="margin:0"><h2><span>ADMIN PANEL</span></h2></div><div class="row"><button class="btn gh sm" data-a="ref">പുതുക്കുക</button><button class="btn gh sm" data-a="out">ലോഗ് ഔട്ട്</button></div></div><div class="tabs" role="tablist">${[['dash','ഡാഷ്ബോർഡ്'],['exams','എക്സാമുകൾ'],['res','റിസൾട്ടുകൾ'],['reg','രജിസ്ട്രേഷനുകൾ'],['qp','ചോദ്യപേപ്പറുകൾ']].map(t=>`<button role="tab" data-tab="${t[0]}" aria-selected="${TAB===t[0]}">${t[1]}</button>`).join('')}</div>${LIVE&&HOME&&!(HOME.v>=3)?'<div class="note">Apps Script-ൽ പഴയ Code.gs ആണ് പ്രവർത്തിക്കുന്നത്. പുതിയ Code.gs പേസ്റ്റ് ചെയ്ത് New version ആയി Deploy ചെയ്യുക.</div>':''}<div id="ap">${({dash:aDash,exams:aExams,res:aRes,reg:aReg,qp:aQp})[TAB]()}</div>`;const ts=el.querySelector('.tabs'),on=ts.querySelector('[aria-selected=true]');ts.scrollLeft=on.offsetLeft-ts.offsetLeft-20}
+ el.innerHTML=`<div class="row sp" style="margin-bottom:4px"><div class="ph" style="margin:0"><h2><span>ADMIN PANEL</span></h2></div><div class="row"><button class="btn gh sm" data-a="ref">പുതുക്കുക</button><button class="btn gh sm" data-a="out">ലോഗ് ഔട്ട്</button></div></div><div class="tabs" role="tablist">${[['dash','ഡാഷ്ബോർഡ്'],['exams','എക്സാമുകൾ'],['res','റിസൾട്ടുകൾ'],['reg','രജിസ്ട്രേഷനുകൾ'],['qp','ചോദ്യപേപ്പറുകൾ']].map(t=>`<button role="tab" data-tab="${t[0]}" aria-selected="${TAB===t[0]}">${t[1]}</button>`).join('')}</div>${LIVE&&HOME&&!(HOME.v>=4)?'<div class="note">Apps Script-ൽ പഴയ Code.gs ആണ് പ്രവർത്തിക്കുന്നത്. പുതിയ Code.gs പേസ്റ്റ് ചെയ്ത് New version ആയി Deploy ചെയ്യുക.</div>':''}<div id="ap">${({dash:aDash,exams:aExams,res:aRes,reg:aReg,qp:aQp})[TAB]()}</div>`;const ts=el.querySelector('.tabs'),on=ts.querySelector('[aria-selected=true]');ts.scrollLeft=on.offsetLeft-ts.offsetLeft-20}
 const exOpt=()=>AD.exams.map(e=>`<option value="${esc(e.id)}" ${SEL===e.id?'selected':''}>${esc(e.name)}, ${dmy(e.date)}</option>`).join('');
 function selEx(){if(!AD.exams.some(e=>e.id===SEL))SEL=AD.exams[0]&&AD.exams[0].id;return AD.exams.find(e=>e.id===SEL)}
-const status=e=>`<span class="pill ${e.published?'gold':e.open?'':'off'}">${e.published?'റിസൾട്ട് പ്രസിദ്ധീകരിച്ചു':e.open?'രജിസ്ട്രേഷൻ തുറന്നു':'അടച്ചു'}</span>`;
+const status=e=>`<span class="pill ${e.published||waiting(e)?'gold':e.open?'':'off'}">${e.published?'റിസൾട്ട് പ്രസിദ്ധീകരിച്ചു':e.open?'രജിസ്ട്രേഷൻ തുറന്നു':waiting(e)?'സമയം സെറ്റ് ചെയ്തു':e.sched?'സമയം കഴിഞ്ഞു':'അടച്ചു'}</span>`;
 const cnt=(e,p)=>AD.subs.filter(s=>s.examId===e.id&&(!p||s.paper===p)).length,rg=e=>AD.regs.filter(r=>r.examId===e.id).length;
 function aDash(){return`<div class="stats">${[['ആകെ കുട്ടികൾ',AD.students.length,'#0a8f84'],['എക്സാമുകൾ',AD.exams.length,'#1f6fd1'],['സമർപ്പിച്ച പേപ്പറുകൾ',AD.subs.length,'#c2650a'],['ചോദ്യപേപ്പറുകൾ',AD.questions.length,'#189a55']].map(s=>`<div class="card stat" style="--c:${s[2]}"><b>${s[1]}</b><span>${s[0]}</span></div>`).join('')}</div><div class="row sp"><h3>എക്സാമുകൾ</h3><div class="row"><button class="btn sm" data-a="newex">+ പുതിയ എക്സാം</button><button class="btn sm" data-a="newq" style="--c:#1f6fd1">+ ചോദ്യപേപ്പർ</button></div></div><div class="card tbl"><table><thead><tr><th>പേര്</th><th class="n">രജിസ്റ്റർ</th><th class="n">പേപ്പർ 1</th><th class="n">പേപ്പർ 2</th><th>നില</th></tr></thead><tbody>${AD.exams.map(e=>`<tr><td>${esc(e.name)}</td><td class="n">${rg(e)}</td><td class="n">${cnt(e,1)}</td><td class="n">${cnt(e,2)}</td><td>${status(e)}</td></tr>`).join('')}</tbody></table></div>`}
-function aExams(){return`<div class="row sp"><h3>എക്സാമുകൾ</h3><button class="btn yel" data-a="newex">+ പുതിയ എക്സാം ചേർക്കുക</button></div><div class="list">${AD.exams.map(e=>`<article class="card ex"><div class="meta">${status(e)}</div><h3>${esc(e.name)}</h3><div class="meta">${dmy(e.date)}<span class="pill off">രജിസ്റ്റർ ${rg(e)}</span></div><div class="row">${[1,2].map(p=>e['p'+p]?`<button class="btn gh sm" data-a="test" data-id="${esc(e.id)}" data-p="${p}">പേപ്പർ ${p} പരിശോധിക്കുക</button>`:`<span class="pill gold">പേപ്പർ ${p} ചേർത്തിട്ടില്ല</span>`).join('')}</div><div class="row"><button class="btn sm" data-a="open" data-id="${esc(e.id)}" style="--c:${e.open?'#b8101a':'#189a55'}">${e.open?'അടയ്ക്കുക':'തുറക്കുക'}</button><button class="btn sm ${e.published?'gh':'yel'}" data-a="pub" data-id="${esc(e.id)}">${e.published?'റിസൾട്ട് പിൻവലിക്കുക':'റിസൾട്ട് പ്രസിദ്ധീകരിക്കുക'}</button><button class="btn gh sm" data-a="edit" data-id="${esc(e.id)}">തിരുത്തുക</button><button class="btn gh sm" data-a="del" data-id="${esc(e.id)}">ഒഴിവാക്കുക</button></div></article>`).join('')||'<div class="empty">എക്സാം ഒന്നും ചേർത്തിട്ടില്ല.</div>'}</div>`}
+function aExams(){return`<div class="row sp"><h3>എക്സാമുകൾ</h3><button class="btn yel" data-a="newex">+ പുതിയ എക്സാം ചേർക്കുക</button></div><div class="list">${AD.exams.map(e=>`<article class="card ex"><div class="meta">${status(e)}</div><h3>${esc(e.name)}</h3><div class="meta">${dmy(e.date)}<span class="pill off">രജിസ്റ്റർ ${rg(e)}</span></div>${e.sched?`<div class="tm">തുറക്കുന്നത്: <b>${when(e.openAt)}</b><br>അടയ്ക്കുന്നത്: <b>${e.closeAt?when(e.closeAt):'സെറ്റ് ചെയ്തിട്ടില്ല'}</b>${waiting(e)?cd(e.openAt):''}</div>`:''}${e.published?'':`<button class="btn sm" data-a="sched" data-id="${esc(e.id)}" style="--c:#1f6fd1;margin:0">⏰ തീയതിയും സമയവും സെറ്റ് ചെയ്യുക</button>`}<div class="row">${[1,2].map(p=>e['p'+p]?`<button class="btn gh sm" data-a="test" data-id="${esc(e.id)}" data-p="${p}">പേപ്പർ ${p} പരിശോധിക്കുക</button>`:`<span class="pill gold">പേപ്പർ ${p} ചേർത്തിട്ടില്ല</span>`).join('')}</div><div class="row"><button class="btn sm" data-a="open" data-id="${esc(e.id)}" style="--c:${e.open?'#b8101a':'#189a55'}">${e.open?'ഇപ്പോൾ അടയ്ക്കുക':'ഇപ്പോൾ തുറക്കുക'}</button><button class="btn sm ${e.published?'gh':'yel'}" data-a="pub" data-id="${esc(e.id)}">${e.published?'റിസൾട്ട് പിൻവലിക്കുക':'റിസൾട്ട് പ്രസിദ്ധീകരിക്കുക'}</button><button class="btn gh sm" data-a="edit" data-id="${esc(e.id)}">തിരുത്തുക</button><button class="btn gh sm" data-a="del" data-id="${esc(e.id)}">ഒഴിവാക്കുക</button></div></article>`).join('')||'<div class="empty">എക്സാം ഒന്നും ചേർത്തിട്ടില്ല.</div>'}</div>`}
 function resRows(){const by={};AD.regs.filter(r=>r.examId===SEL).forEach(r=>by[r.regNo]={s:AD.students.find(s=>s.regNo===r.regNo)||{regNo:r.regNo},t:0});AD.subs.filter(s=>s.examId===SEL).forEach(s=>{const o=by[s.regNo];if(o){o[s.paper]=s;o.t+=s.total}});const l=Object.values(by).filter(o=>o[1]||o[2]);l.forEach(o=>{o.total=o.t;o.name=String(o.s.name)});kswRank(l).forEach(o=>o.r=o.rank);return l}
 const hit=s=>!FIND||[s.name,s.regNo,s.mobile,s.school,s.code].join(' ').toLowerCase().includes(FIND.toLowerCase());
 const tools=(k,x)=>`<div class="row sp"><select class="inp" data-sel style="width:auto;max-width:100%;min-height:46px;font-size:16px" aria-label="എക്സാം">${exOpt()}</select><input class="inp" id="find" type="search" value="${esc(FIND)}" placeholder="പേര് / നമ്പർ / സ്കൂൾ കോഡ്" style="width:220px;min-height:46px;font-size:16px" aria-label="തിരയുക"><div class="row">${x||''}<button class="btn sm" data-a="${k}" style="--c:#189a55">Excel (CSV)</button></div></div>`;
@@ -621,8 +645,8 @@ $('s-admin').addEventListener('click',async ev=>{const t=ev.target.closest('[dat
  const qd=ev.target.closest('[data-qd]');if(qd){if(await ask('ചോദ്യപേപ്പർ ഒഴിവാക്കണോ?','ഇത് പിന്നീട് തിരിച്ചെടുക്കാനാകില്ല.','ഒഴിവാക്കുക'))doAdm('delQuestion',{id:qd.dataset.qd},'ഒഴിവാക്കി.');return}
  const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,e=AD&&AD.exams.find(x=>x.id===b.dataset.id);
  if(a==='ref')busy(b,()=>reAdmin().catch(x=>toast(x.message,1)));if(a==='out'){setTk(null);AD=null;location.hash='#home'}
- if(a==='newex')exForm();if(a==='edit')exForm(e);if(a==='newq')qForm();
- if(a==='open'){if(!e.open&&e.published&&!await ask('വീണ്ടും തുറക്കണോ?','തുറന്നാൽ പ്രസിദ്ധീകരിച്ച റിസൾട്ട് താൽക്കാലികമായി മറയും.','തുറക്കുക'))return;busy(b,()=>doAdm('examFlag',{id:e.id,field:'open',val:!e.open},e.open?'എക്സാം അടച്ചു.':'എക്സാം തുറന്നു.'))}
+ if(a==='newex')exForm();if(a==='edit')exForm(e);if(a==='sched')scForm(e);if(a==='newq')qForm();
+ if(a==='open'){if(!e.open&&waiting(e)&&!await ask('ഇപ്പോൾ തന്നെ തുറക്കണോ?','സെറ്റ് ചെയ്ത സമയം ('+when(e.openAt)+') ഒഴിവാകും.','ഇപ്പോൾ തുറക്കുക'))return;if(!e.open&&e.published&&!await ask('വീണ്ടും തുറക്കണോ?','തുറന്നാൽ പ്രസിദ്ധീകരിച്ച റിസൾട്ട് താൽക്കാലികമായി മറയും.','തുറക്കുക'))return;busy(b,()=>doAdm('examFlag',{id:e.id,field:'open',val:!e.open},e.open?'എക്സാം അടച്ചു.':'എക്സാം തുറന്നു.'))}
  if(a==='pub'){if(!e.published&&!await ask('റിസൾട്ട് പ്രസിദ്ധീകരിക്കണോ?',`${e.name}: പ്രസിദ്ധീകരിച്ചാൽ എക്സാം അടയും. കുട്ടികൾക്ക് മാർക്കും ശരിയുത്തരങ്ങളും കാണാം.`,'പ്രസിദ്ധീകരിക്കുക','yel'))return;busy(b,()=>doAdm('examFlag',{id:e.id,field:'published',val:!e.published},e.published?'റിസൾട്ട് പിൻവലിച്ചു.':'റിസൾട്ട് പ്രസിദ്ധീകരിച്ചു.'))}
  if(a==='del'){if(await ask('എക്സാം ഒഴിവാക്കണോ?',`"${e.name}", അതിലെ ${rg(e)} രജിസ്ട്രേഷൻ, ${cnt(e)} ഉത്തരക്കടലാസ് എന്നിവ സ്ഥിരമായി മായും.`,'ഒഴിവാക്കുക'))doAdm('delExam',{id:e.id},'എക്സാം ഒഴിവാക്കി.')}
  if(a==='test')busy(b,async()=>{try{const p=+b.dataset.p,r=await adm('adminPaper',{examId:e.id,paper:p});overlay('പരിശോധന: '+e.name+', പേപ്പർ '+p,'മാർക്ക് സൂക്ഷിക്കില്ല',r.html,{mode:'test',st:{name:'TEST STUDENT',regNo:'100000',gender:'Male',medium:'Malayalam',lang:'Malayalam'},mem:{}},m=>{if(m.t==='submit'){const c=m.rec;history.back();modal(`<h3>പരിശോധന പൂർത്തിയായി</h3><p>Part A ${+c.partA}, Part B ${+c.partB}, Part C ${+c.partC}. ആകെ ${+c.total} / 50. ഈ ഫയൽ പോർട്ടലിൽ ശരിയായി പ്രവർത്തിക്കുന്നു.</p><div class="row"><button class="btn" data-x>ശരി</button></div>`)}})}catch(x){toast(x.message,1)}});
@@ -631,11 +655,18 @@ $('s-admin').addEventListener('click',async ev=>{const t=ev.target.closest('[dat
  if(a==='csvres')csv(selEx().name+' Result',[['Rank','Reg No','Name','Mobile','School Code','School','District','Language','P1 Language','P1 Malayalam','P1 Maths','Paper 1','P2 English','P2 Basic Science','P2 Social Science','Paper 2','Total'],...resRows().map(o=>[o.r,o.s.regNo,o.s.name,o.s.mobile,o.s.code,o.s.school,o.s.district,o.s.lang,...[1,2].flatMap(p=>o[p]?[o[p].a,o[p].b,o[p].c,o[p].total]:['','','','AB']),o.t])]);
  if(a==='csvreg')csv(selEx().name+' Registration',[['Reg No','Name','Mobile','Gender','School Code','School','District','Medium','Language','Time'],...regRows().map(s=>['regNo','name','mobile','gender','code','school','district','medium','lang','time'].map(k=>s[k]))])});
 const readAs=(f,b)=>new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(b?String(x.result).split(',')[1]:x.result);x.onerror=()=>j(new Error('ഫയൽ വായിക്കാനായില്ല.'));b?x.readAsDataURL(f):x.readAsText(f,'UTF-8')});
+/* തുറക്കുന്ന / അടയ്ക്കുന്ന സമയം */
+function scHtml(e){const m=!e?'S':e.sched?'S':e.open?'1':'0',l=s=>esc(String(s||'').replace(' ','T'));return`<div class="fld"><span class="lb">എക്സാം എപ്പോൾ തുറക്കണം?</span><div class="ops" id="scO">${[['S','⏰ സമയം സെറ്റ് ചെയ്യുക'],['1','ഇപ്പോൾ തുറക്കുക'],['0','അടച്ചിടുക']].map(x=>`<label><input type="radio" name="scm" value="${x[0]}" ${x[0]===m?'checked':''}><span>${x[1]}</span></label>`).join('')}</div></div><div id="scT" ${m==='S'?'':'hidden'}><div class="fld"><label for="scA">തുറക്കേണ്ട തീയതിയും സമയവും</label><input class="inp" id="scA" type="datetime-local" value="${l(e&&e.openAt)}"></div><div class="fld"><label for="scZ">അടയ്ക്കേണ്ട തീയതിയും സമയവും <small>നിർബന്ധമില്ല</small></label><input class="inp" id="scZ" type="datetime-local" value="${l(e&&e.closeAt)}"></div><p class="or" id="scP"></p></div>`}
+const scVal=()=>({mode:(document.querySelector('[name=scm]:checked')||{}).value,openAt:$('scA').value,closeAt:$('scZ').value});
+function scWire(){const up=()=>{const v=scVal(),f=x=>when(x.replace('T',' '));$('scT').hidden=v.mode!=='S';$('scP').textContent=v.openAt?f(v.openAt)+'-ന് തനിയെ തുറക്കും. '+(v.closeAt?f(v.closeAt)+'-ന് അടയും.':'അഡ്മിൻ അടയ്ക്കുന്നതുവരെ തുറന്നിരിക്കും.'):'ഇന്ത്യൻ സമയം അനുസരിച്ച് തനിയെ തുറക്കും.';if($('xD')&&$('xD').dataset.auto&&v.mode==='S'&&v.openAt)$('xD').value=v.openAt.slice(0,10)};$('scO').onchange=$('scA').onchange=$('scZ').onchange=$('scA').oninput=$('scZ').oninput=up;if($('xD'))$('xD').onchange=()=>delete $('xD').dataset.auto;up()}
+function scForm(e){const m=modal(`<form id="sF"><h3>തീയതിയും സമയവും</h3><p>${esc(e.name)}</p>${scHtml(e.sched||e.open?e:{...e,sched:true})}<div class="row"><button type="button" class="btn gh" data-x>റദ്ദാക്കുക</button><button class="btn yel" id="sG">സേവ് ചെയ്യുക</button></div><div class="msg" id="sM" role="alert"></div></form>`,'w');scWire();
+ $('sF').onsubmit=ev=>{ev.preventDefault();$('sM').textContent='';busy($('sG'),async()=>{try{await adm('schedule',{id:e.id,...scVal()});m.close();toast('സമയം സെറ്റ് ചെയ്തു.');await reAdmin()}catch(x){if($('sM'))$('sM').textContent=x.message;else toast(x.message,1)}})}}
 function exForm(e){const f={},fu=p=>`<div class="fld"><label class="fup"><input type="file" id="xf${p}" accept=".html,.htm,text/html"><span>പേപ്പർ ${p} HTML ഫയൽ<small id="xn${p}">${e&&e['p'+p]?'ഇപ്പോൾ: '+esc(e['p'+p+'name'])+'. മാറ്റാൻ തൊടുക':'തിരഞ്ഞെടുക്കാൻ തൊടുക'}</small></span></label></div>`;
- const m=modal(`<form id="xF"><h3>${e?'എക്സാം തിരുത്തുക':'പുതിയ എക്സാം'}</h3><br><div class="fld"><label for="xN">എക്സാമിന്റെ പേര്</label><input class="inp" id="xN" maxlength="80" value="${esc(e?e.name:'')}" placeholder="ഉദാ: USS Model Exam 2"></div><div class="fld"><label for="xD">തീയതി</label><input class="inp" id="xD" type="date" value="${esc(e?e.date:today())}"></div>${fu(1)}${fu(2)}${e?'':`<p style="margin:0 0 14px"><button type="button" class="btn gh sm" id="xS">മാതൃകാ പേപ്പറുകൾ ഉപയോഗിക്കുക</button></p><div class="fld"><label class="row" style="font-size:16px"><input type="checkbox" id="xO" checked style="width:22px;height:22px;accent-color:#0a7d78"> രജിസ്ട്രേഷൻ ഉടൻ തുറക്കുക</label></div>`}<div class="row"><button type="button" class="btn gh" data-x>റദ്ദാക്കുക</button><button class="btn yel" id="xG">സേവ് ചെയ്യുക</button></div><div class="msg" id="xM" role="alert"></div></form>`,'w');
+ const m=modal(`<form id="xF"><h3>${e?'എക്സാം തിരുത്തുക':'പുതിയ എക്സാം'}</h3><br><div class="fld"><label for="xN">എക്സാമിന്റെ പേര്</label><input class="inp" id="xN" maxlength="80" value="${esc(e?e.name:'')}" placeholder="ഉദാ: USS Model Exam 2"></div><div class="fld"><label for="xD">തീയതി</label><input class="inp" id="xD" type="date" ${e?'':'data-auto="1"'} value="${esc(e?e.date:today())}"></div>${fu(1)}${fu(2)}${e?'':`<p style="margin:0 0 14px"><button type="button" class="btn gh sm" id="xS">മാതൃകാ പേപ്പറുകൾ ഉപയോഗിക്കുക</button></p>`}${e&&e.published?'':scHtml(e)}<div class="row"><button type="button" class="btn gh" data-x>റദ്ദാക്കുക</button><button class="btn yel" id="xG">സേവ് ചെയ്യുക</button></div><div class="msg" id="xM" role="alert"></div></form>`,'w');
  const set=(p,name,text)=>{const need=['studentName','studentRoll','partA','partB','partC'].filter(k=>!text.includes(k)),box=$('xf'+p).closest('.fup'),is2=/PAPER\s*II\b/i.test(text),is1=/PAPER\s*I\b/i.test(text)&&!is2;let w='';if(need.length)w='ഈ ഫയൽ മോഡൽ എക്സാം മാതൃകയിലുള്ളതല്ല. മാർക്ക് ലഭിക്കില്ല.';else if(p===1&&is2||p===2&&is1)w=`ഇത് പേപ്പർ ${p===1?2:1}-ന്റെ ഫയലാണ്. ശരിയായ സ്ഥാനത്ത് ചേർക്കുക.`;box.className='fup '+(w?'er':'ok');$('xn'+p).textContent=w||'✓ '+name;if(w)delete f['f'+p];else f['f'+p]={name,text}};
+ if($('scO'))scWire();
  [1,2].forEach(p=>$('xf'+p).onchange=async ev=>{const x=ev.target.files[0];if(x)set(p,x.name,await readAs(x))});if(!e)$('xS').onclick=()=>{set(1,'Sample Paper 1.html',SAMPLES[0]);set(2,'Sample Paper 2.html',SAMPLES[1])};
- $('xF').onsubmit=ev=>{ev.preventDefault();$('xM').textContent='';busy($('xG'),async()=>{try{await adm('saveExam',{id:e&&e.id,name:$('xN').value,date:$('xD').value,open:!e&&$('xO').checked,...f});m.close();TAB='exams';toast('സേവ് ചെയ്തു.');await reAdmin()}catch(x){if($('xM'))$('xM').textContent=x.message;else toast(x.message,1)}})}}
+ $('xF').onsubmit=ev=>{ev.preventDefault();$('xM').textContent='';busy($('xG'),async()=>{try{await adm('saveExam',{id:e&&e.id,name:$('xN').value,date:$('xD').value,...($('scO')?scVal():{}),...f});m.close();TAB='exams';toast('സേവ് ചെയ്തു.');await reAdmin()}catch(x){if($('xM'))$('xM').textContent=x.message;else toast(x.message,1)}})}}
 function stForm(s){const m=modal(`<form id="eF"><h3>രജിസ്ട്രേഷൻ തിരുത്തുക</h3><p>രജിസ്റ്റർ നമ്പർ ${esc(s.regNo)}</p><div class="fld"><label for="eN">കുട്ടിയുടെ പേര്</label><input class="inp up" id="eN" maxlength="50" value="${esc(s.name)}"></div><div class="fld"><label for="eC">സ്കൂൾ കോഡ്</label><input class="inp" id="eC" inputmode="numeric" maxlength="5" value="${esc(s.code)}"></div><div class="fld"><label for="eS">സ്കൂൾ</label><input class="inp up" id="eS" maxlength="90" value="${esc(s.school)}"></div><div class="row"><button type="button" class="btn gh" data-x>റദ്ദാക്കുക</button><button class="btn yel" id="eG">സേവ് ചെയ്യുക</button></div><div class="msg" id="eM" role="alert"></div></form>`);
  $('eF').onsubmit=e=>{e.preventDefault();busy($('eG'),async()=>{try{await adm('editStudent',{regNo:s.regNo,name:$('eN').value,code:$('eC').value.trim(),school:$('eS').value});m.close();toast('തിരുത്തി.');await reAdmin()}catch(x){if($('eM'))$('eM').textContent=x.message;else toast(x.message,1)}})}}
 function qForm(){let file=null;const m=modal(`<form id="qF"><h3>ചോദ്യപേപ്പർ ചേർക്കുക</h3><br><div class="fld"><label for="qS">വിഷയം</label><select class="inp" id="qS"><option value="">തിരഞ്ഞെടുക്കുക</option>${[1,2].map(p=>`<optgroup label="പേപ്പർ ${p}">${SUBJECTS.filter(s=>s.p===p).map(s=>`<option value="${s.k}">${s.part}: ${s.n}</option>`).join('')}</optgroup>`).join('')}</select></div><div class="fld"><label for="qT">ചോദ്യപേപ്പറിന്റെ പേര്</label><input class="inp" id="qT" maxlength="100" placeholder="ഉദാ: ഗണിതം മാതൃകാ പേപ്പർ 1"></div><div class="fld"><label class="fup"><input type="file" id="qU" accept=".pdf,.html,.htm,image/*,.doc,.docx"><span>ഫയൽ തിരഞ്ഞെടുക്കുക<small id="qN">PDF, HTML, ചിത്രം, Word. പരമാവധി 15 MB</small></span></label></div><div class="or">അല്ലെങ്കിൽ</div><div class="fld"><label for="qL">ലിങ്ക്</label><input class="inp" id="qL" type="url" placeholder="https://"></div><div class="row"><button type="button" class="btn gh" data-x>റദ്ദാക്കുക</button><button class="btn yel" id="qA">ചേർക്കുക</button></div><div class="msg" id="qE" role="alert"></div></form>`,'w');
